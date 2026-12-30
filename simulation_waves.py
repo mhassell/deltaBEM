@@ -7,13 +7,19 @@ import geometry
 import helmholtz
 import waves
 import CalderonCalculusTest as CCT
-import sys
+import argparse
 import matplotlib.pyplot as plt
 from matplotlib import animation
 
 # command line arguments
-N = int(sys.argv[1])
-M = int(sys.argv[2])
+parser = argparse.ArgumentParser()
+parser.add_argument("N", type=int)
+parser.add_argument("M", type=int)
+parser.add_argument("--fmm", action="store_true", help="use FMM and GMRES")
+parser.add_argument("--fmm-eps", type=float, default=1e-9,
+                    help="requested FMM precision (default: 1e-9)")
+args = parser.parse_args()
+N, M = args.N, args.M
 
 # geometry
 g = geometry.kite(N,0)
@@ -31,8 +37,11 @@ uincp = waves.planewave(signal,signalp,direction,tlag,gp['midpt'],gp['normal'],T
 uincm = waves.planewave(signal,signalp,direction,tlag,gm['midpt'],gm['normal'],T,M,0)
 beta0 = -(0.5*uincp+0.5*uincm)
 
-MATS = helmholtz.CalderonCalculusHelmholtz(g,gp,gm)
-V = MATS[0]
+if args.fmm:
+    import helmholtz_fmm
+    V = helmholtz_fmm.HelmholtzSingleLayerFMM(g,gp,gm,eps=args.fmm_eps)
+else:
+    V = helmholtz.CalderonCalculusHelmholtz(g,gp,gm)[0]
 
 eta = CQ.CQequation(V,beta0,kappa)
 
@@ -44,7 +53,10 @@ X,Y = np.meshgrid(x,y)
 
 obs = np.array([X.flatten(), Y.flatten()]).T
 
-POTS = helmholtz.HelmholtzPotentials(g,obs)
+if args.fmm:
+    POTS = helmholtz_fmm.HelmholtzPotentialsFMM(g,obs,eps=args.fmm_eps)
+else:
+    POTS = helmholtz.HelmholtzPotentials(g,obs)
 
 S = POTS[0]
 
